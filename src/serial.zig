@@ -822,6 +822,17 @@ pub fn configureSerialPort(port: std.fs.File, config: SerialConfig) !void {
 
             if (SetCommState(port.handle, &dcb) == 0)
                 return error.WindowsError;
+
+            var timeouts: COMMTIMEOUTS = undefined;
+            // non-blocking read settings
+            timeouts.ReadIntervalTimeout = MAXDWORD;
+            timeouts.ReadTotalTimeoutMultiplier = 0;
+            timeouts.ReadTotalTimeoutConstant = 0;
+            timeouts.WriteTotalTimeoutMultiplier = 0;
+            timeouts.WriteTotalTimeoutConstant = 0;
+
+            if (SetCommTimeouts(port.handle, &timeouts) == 0)
+                return error.WindowsError;
         },
         .linux, .macos => |tag| {
             var settings = try std.posix.tcgetattr(port.handle);
@@ -1134,8 +1145,22 @@ const DCB = extern struct {
     wReserved1: std.os.windows.WORD,
 };
 
+const COMMTIMEOUTS = extern struct {
+    ReadIntervalTimeout:std.os.windows.DWORD,
+    ReadTotalTimeoutMultiplier:std.os.windows.DWORD,
+    ReadTotalTimeoutConstant:std.os.windows.DWORD,
+    WriteTotalTimeoutMultiplier:std.os.windows.DWORD,
+    WriteTotalTimeoutConstant:std.os.windows.DWORD
+};
+
+const LPCOMMTIMEOUTS = *COMMTIMEOUTS;
+const MAXDWORD:std.os.windows.DWORD = 0xFFFFFFFF;
+
 extern "kernel32" fn GetCommState(hFile: std.os.windows.HANDLE, lpDCB: *DCB) callconv(.winapi) std.os.windows.BOOL;
 extern "kernel32" fn SetCommState(hFile: std.os.windows.HANDLE, lpDCB: *DCB) callconv(.winapi) std.os.windows.BOOL;
+
+extern "kernel32" fn SetCommTimeouts(hFile: std.os.windows.HANDLE, lpCommTimeouts:LPCOMMTIMEOUTS) callconv(.winapi) std.os.windows.BOOL;
+extern "kernel32" fn GetCommTimeouts(hFile: std.os.windows.HANDLE, lpCommTimeouts:LPCOMMTIMEOUTS) callconv(.winapi) std.os.windows.BOOL;
 
 test "iterate ports" {
     var it = try list();
